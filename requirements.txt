@@ -1,22 +1,28 @@
-# Python 3.10 recommended. Install the CPU/CUDA PyTorch build for your platform first.
-# The existing experiment environment uses torch 2.11.0+cu130.
+# Python 3.10 recommended.
+# Install PyTorch separately according to your CPU/CUDA platform.
+# my environment:CUDA13.0 pytorch==2.11.0+cu130
 
-# LangChain versions required by the laboratory manual.
+# LangChain
 langchain==0.3.27
 langchain-community==0.3.31
 langchain-core==0.3.86
 langchain-text-splitters==0.3.11
 
-# Local generation, embeddings and vector search.
+# Local generation, embeddings and vector search
 transformers==4.57.6
 huggingface-hub==0.36.2
 tokenizers==0.22.2
 sentence-transformers==5.7.0
 faiss-cpu==1.16.1
-bitsandbytes==0.51.0
-protobuf==7.37.0
 
-# Compatibility constraints for the existing environment.
+# Model loading, tokenization and quantization
+accelerate==1.15.0
+bitsandbytes==0.51.0
+sentencepiece==0.2.3
+protobuf==7.37.0
+safetensors==0.8.0
+
+# Compatibility constraints
 datasets==4.8.5
 fsspec==2026.2.0
 packaging==25.0

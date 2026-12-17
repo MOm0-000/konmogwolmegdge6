@@ -1,0 +1,3 @@
+User Datagram Protocol (UDP) is a connectionless transport-layer protocol. Its header contains source port, destination port, length, and checksum. UDP sends independent datagrams without establishing a connection. Unlike TCP, UDP does not guarantee delivery, ordering, or duplicate suppression, and it does not automatically retransmit lost data.
+
+UDP has a small header and avoids the connection-establishment and retransmission mechanisms built into TCP. It is suitable for applications that tolerate some loss or implement their own reliability, such as DNS queries, real-time audio, and some online games. UDP preserves datagram boundaries, whereas TCP exposes a byte stream. Applications choose between the protocols based on their delivery and latency requirements.

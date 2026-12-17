@@ -1,0 +1,3 @@
+Address Resolution Protocol (ARP) resolves an IPv4 address to a link-layer MAC address on a local network. Before an Ethernet host sends an IPv4 packet, it needs the destination MAC address of the next hop. If the mapping is not already in its ARP cache, the host broadcasts an ARP request containing the target IPv4 address.
+
+The device that owns the requested IPv4 address normally replies with an ARP reply containing its MAC address. The sender stores this mapping temporarily in its ARP cache and uses it to construct the Ethernet frame. For a remote destination, the sender resolves the IPv4 address of its default gateway, rather than the final destination's address. ARP requests are not forwarded across routers.

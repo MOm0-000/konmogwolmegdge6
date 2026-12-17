@@ -1,107 +1,41 @@
-import torch  # filepath: example.py
-# 核心 LangChain 组件
-from langchain.llms import HuggingFacePipeline
-from langchain.chains import RetrievalQA, LLMChain
-from langchain.chains.question_answering import load_qa_chain
-from langchain.prompts import PromptTemplate
-# LangChain 社区组件
-from langchain_community.vectorstores import FAISS
+"""Experiment 6: example RAG system and shared helpers for tasks 1–3."""
+from pathlib import Path
+import os
+
+# The supplied model directories are local; never silently download a model.
+os.environ.setdefault("HF_HUB_OFFLINE", "1")
+os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
+
+import torch
+from transformers import pipeline
+from langchain.chains import RetrievalQA
+from langchain_core.prompts import PromptTemplate
+from langchain_community.llms import HuggingFacePipeline
 from langchain_community.document_loaders import TextLoader
 from langchain_community.embeddings import HuggingFaceEmbeddings
+from langchain_community.vectorstores import FAISS
+from langchain_text_splitters import CharacterTextSplitter, RecursiveCharacterTextSplitter
 
-# Hugging Face 组件
-from transformers import pipeline
-
-# 标准库
-import os
-import urllib.request
-import zipfile
-
-# 知识库构建
-# RAG系统的基础是高质量的知识库。本实现中，我们使用一个包含亚洲各目的地信息的数据集作为示例：
-
-extract_folder = "asia_documents"
-
-# 文档处理与分块策略
-# RAG系统的关键步骤是文档的处理与分块。这一阶段包括：
-# 文档加载
-# 将文档分割为适当大小的块
-# 为每个文本块生成向量表示
-
- # filepath: example.py
-# 从文件夹加载所有文本文件
-documents = []
-for filename in os.listdir(extract_folder):
-    if filename.endswith(".txt"):
-        file_path = os.path.join(extract_folder, filename)
-        loader = TextLoader(file_path)
-        documents.extend(loader.load())
-
-print(f"Loaded {len(documents)} documents")  # 加载了 {len(documents)} 个文档
-
-# 将文档拆分成更小的块，以便更好地检索
-from langchain.text_splitter import CharacterTextSplitter
-
-text_splitter = CharacterTextSplitter(
-    chunk_size=500,  # 每个块的字符数
-    chunk_overlap=100  # 块之间的重叠以保持上下文
-)
-docs = text_splitter.split_documents(documents)
-
-print(f"Created {len(docs)} document chunks")  # 创建了 {len(docs)} 个文档块
-
-# 向量数据库构建
-# RAG系统的核心是向量数据库，它实现了基于语义的高效搜索。本实现采用FAISS作为向量存储引擎，结合句子转换模型构建嵌入表示：
-
- # filepath: example.py
-# 初始化嵌入模型
-embedding_model = HuggingFaceEmbeddings(
-    model_name="your all-MiniLM-L6-v2 model path "# 速度和质量的良好平衡
-)
-
-# 从我们的文档块创建一个向量存储
-vectorstore = FAISS.from_documents(docs, embedding_model)
-
-# 创建一个检索器接口
-retriever = vectorstore.as_retriever(
-    search_kwargs={"k": 3}  # 检索前 3 个最相关的块
-)
-
-print("Vector database created successfully!")  # 向量数据库创建成功！
-
-
-# 语言模型配置
-# 本实现使用GPT2作为基础模型，但实际应用中可替换为更高性能的模型如Llama-2或Mistral：
-
- # filepath: example.py
-# 使用 Hugging Face 模型创建一个文本生成管道
-if torch.cuda.is_available():
-    device = 0
-    print(f"Using GPU (device {device}) for inference.")
-else:
-    device = -1
-    print("No GPU found, falling back to CPU.")
-
-llm_pipeline = pipeline(
-    "text-generation",
-    model="your GPT2 model path",  # 你可以用其他模型替换它，例如 "mistralai/Mistral-7B-v0.1"
-    device = device,
-    max_new_tokens=200  # 控制响应长度
-)
-
-# 将管道包装在 LangChain 的接口中
-llm = HuggingFacePipeline(pipeline=llm_pipeline)
-
-print("Language model loaded successfully!")  # 语言模型加载成功！
-
-
-# 提示模板设计
-# RAG系统的输出质量很大程度上取决于提示模板的设计。以下是针对问答任务的专业提示模板：
-
-# filepath: example.py
-# 定义一个用于问答的提示模板
-prompt_template = """
-Answer the question based only on the following context:
+ROOT = Path(__file__).resolve().parent
+ASIA = ROOT / "asia_documents"
+NETWORK = ROOT / "network_documents"
+EMBED_PATH = ROOT / "all-MiniLM-L6-v2"
+GPT2_PATH = ROOT / "GPT2"
+EXAMPLE_QUESTIONS = [
+    "What are some popular dishes in Japanese cuisine?",
+    "What is Vietnam known for?",
+    "Which countries in Asia are worth visiting?",
+]
+NETWORK_QUESTIONS = [
+    "How does ARP resolve an IPv4 address to a MAC address?",
+    "What does an IPv4 router do when forwarding a packet?",
+    "How does ICMP help diagnose network problems?",
+    "How does UDP differ from TCP in reliability and delivery?",
+    "What are the three steps of the TCP connection handshake?",
+    "How do DNS and HTTP work together when opening a website?",
+]
+COMPARE_QUESTION = NETWORK_QUESTIONS[3]
+BASE_TEMPLATE = """Answer the question based only on the following context:
 
 Context:
 {context}
@@ -110,55 +44,101 @@ Question: {question}
 
 Helpful Answer:"""
 
-prompt = PromptTemplate(
-    input_variables=["context", "question"],
-    template=prompt_template
-)
 
-print("Prompt template created!")  # 提示模板已创建！
+def load_models():
+    for path in (EMBED_PATH, GPT2_PATH):
+        if not path.is_dir() or not any(
+            p.is_file() and p.stat().st_size > 1024 * 1024
+            for pattern in ("*.safetensors", "pytorch_model*.bin")
+            for p in path.glob(pattern)
+        ):
+            raise FileNotFoundError(
+                f"Missing local model weights in {path}. "
+                "Copy the complete model directory from the original experiment package."
+            )
+    gpu = torch.cuda.is_available()
+    print(f"Device: {'cuda:0' if gpu else 'cpu'}", flush=True)
+    embeddings = HuggingFaceEmbeddings(
+        model_name=str(EMBED_PATH), model_kwargs={"device": "cuda:0" if gpu else "cpu"}
+    )
+    generator = pipeline(
+        "text-generation", model=str(GPT2_PATH), tokenizer=str(GPT2_PATH),
+        device=0 if gpu else -1, max_new_tokens=200,
+        do_sample=False, return_full_text=False,
+    )
+    generator.tokenizer.pad_token = generator.tokenizer.eos_token
+    generator.model.generation_config.pad_token_id = generator.tokenizer.eos_token_id
+    llm = HuggingFacePipeline(pipeline=generator)
+    print("Local models loaded successfully.", flush=True)
+    return embeddings, llm
 
-# RAG流程集成
-# 将所有组件连接起来，构建完整的RAG处理流程：
 
-# filepath: example.py
-# 创建一个结合了检索器和语言模型的链
-retrieval_qa = RetrievalQA.from_chain_type(
-    llm=llm,
-    chain_type="stuff",  # "stuff" 只是将所有检索到的文档放入提示中
-    retriever=retriever,
-    return_source_documents=True,  # 在响应中包含源文档
-    chain_type_kwargs={"prompt": prompt}  # 使用我们的自定义提示
-)
-
-# retrieval_qa.combine_documents_chain.document_prompt = PromptTemplate(
-#     input_variables=["page_content"], template="{page_content}")
+def load_documents(folder):
+    documents = []
+    for path in sorted(Path(folder).glob("*.txt")):
+        documents.extend(TextLoader(str(path), encoding="utf-8").load())
+    if not documents:
+        raise FileNotFoundError(f"No .txt documents in {folder}")
+    print(f"Loaded {len(documents)} documents from {Path(folder).name}")
+    return documents
 
 
+def build_index(documents, embeddings, chunk_size=500, chunk_overlap=100, example=False):
+    # Keep the teacher's original splitter for the example. For our own KB,
+    # recursive splitting handles long paragraphs while respecting chunk_size.
+    splitter_cls = CharacterTextSplitter if example else RecursiveCharacterTextSplitter
+    splitter = splitter_cls(chunk_size=chunk_size, chunk_overlap=chunk_overlap)
+    chunks = splitter.split_documents(documents)
+    lengths = [len(doc.page_content) for doc in chunks]
+    for i, doc in enumerate(chunks, 1):
+        doc.metadata["chunk_id"] = str(i)
+        doc.metadata["filename"] = Path(doc.metadata["source"]).name
+    print(f"chunk_size={chunk_size}, overlap={chunk_overlap}, chunks={len(chunks)}, "
+          f"min={min(lengths)}, mean={sum(lengths)/len(lengths):.1f}, max={max(lengths)} chars")
+    return FAISS.from_documents(chunks, embeddings), chunks
 
-print("RAG pipeline assembled and ready to use!")  # RAG 管道已组装好并可以使用！
+
+def make_chain(index, llm, k=3, chain_type="stuff", template=BASE_TEMPLATE, labeled=False):
+    kwargs = {}
+    if chain_type == "stuff":
+        kwargs["prompt"] = PromptTemplate.from_template(template)
+        if labeled:
+            kwargs["document_prompt"] = PromptTemplate.from_template(
+                "Source: {filename}\n{page_content}"
+            )
+    # Refine uses its built-in question/refine prompts, as in the manual.
+    return RetrievalQA.from_chain_type(
+        llm=llm, chain_type=chain_type,
+        retriever=index.as_retriever(search_kwargs={"k": k}),
+        return_source_documents=True, chain_type_kwargs=kwargs,
+    )
 
 
-# 系统测试与应用
-# 通过针对亚洲主题的问题测试RAG系统的表现：
+def show_sources(documents):
+    for i, doc in enumerate(documents, 1):
+        name = Path(doc.metadata.get("source", "Unknown")).name
+        print(f"Source {i}: {name} (chunk {doc.metadata.get('chunk_id', '?')})")
 
- # filepath: example.py
-# 帮助清晰显示响应的函数
-def ask_question(question):
-    print(f"Question: {question}\n")
 
-    # 从我们的 RAG 系统获取响应
-    result = retrieval_qa({"query": question})
-
-    print("Answer:")  # 回答：
+def ask_question(chain, question, callbacks=None):
+    print(f"\nQuestion: {question}", flush=True)
+    result = chain.invoke({"query": question}, config={"callbacks": callbacks or []})
+    print("Answer:")
     print(result["result"])
+    print("\nSources:")
+    show_sources(result["source_documents"])
+    print("-" * 60, flush=True)
+    return result
 
-    print("\nSources:")  # 来源：
-    for i, doc in enumerate(result["source_documents"]):
-        print(f"Source {i+1}: {doc.metadata.get('source', 'Unknown')}")  # 来源 {i+1}: {doc.metadata.get('source', 'Unknown')}
 
-    print("\n" + "-"*50 + "\n")
+def main():
+    embeddings, llm = load_models()
+    documents = load_documents(ASIA)
+    index, _ = build_index(documents, embeddings, example=True)
+    chain = make_chain(index, llm)
+    for question in EXAMPLE_QUESTIONS:
+        ask_question(chain, question)
 
-# 尝试一些问题
-ask_question("What are some popular dishes in Japanese cuisine?")
-ask_question("What is Vietnam known for?")
-ask_question("Which countries in Asia are worth visiting?")
+
+if __name__ == "__main__":
+    main()

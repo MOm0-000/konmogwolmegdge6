@@ -1,0 +1,3 @@
+The Internet Control Message Protocol (ICMP) carries network-layer control and diagnostic messages for IPv4. It reports certain delivery failures, including Destination Unreachable and Time Exceeded. ICMP messages are carried inside IP packets and do not provide a mechanism to make IP delivery reliable.
+
+The ping utility sends ICMP Echo Request messages and waits for Echo Reply messages to test reachability and estimate round-trip time. Traceroute discovers routers along a path by sending probes with increasing TTL values and observing ICMP Time Exceeded responses. A missing reply may result from packet loss or filtering and does not by itself prove that the destination is offline.
